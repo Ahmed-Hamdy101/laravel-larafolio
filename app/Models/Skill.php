@@ -1,22 +1,29 @@
 <?php
 
 namespace App\Models;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use App\Models\Project;
 
 class Skill extends Model
 {
     use HasFactory;
 
-    /*add
-    Fillable to protect
-    colls */
-    protected $fillable = ['name', 'image'];
+    protected $fillable = ['name', 'image', 'user_id'];
 
-    public function project()
+    /**
+     * Get all projects for this skill
+     */
+    public function projects()
     {
-        // add  relationship
         return $this->hasMany(Project::class);
+    }
+
+    /**
+     * Get the user that owns this skill
+     */
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 }

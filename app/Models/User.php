@@ -46,4 +46,20 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    /**
+     * Get all projects for this user
+     */
+    public function projects()
+    {
+        return $this->hasMany(Project::class);
+    }
+
+    /**
+     * Get all skills for this user
+     */
+    public function skills()
+    {
+        return $this->hasMany(Skill::class);
+    }
 }
