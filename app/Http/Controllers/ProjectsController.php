@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Models\Skill;
+use App\Http\Requests\StoreProjectRequest;
+use App\Http\Requests\UpdateProjectRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class ProjectsController extends Controller
 {
+    use AuthorizesRequests;
     /**
      * Display a listing of the resource.
      */
@@ -29,30 +33,22 @@ class ProjectsController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreProjectRequest $request)
     {
-
-        //valdite inputs
-        $project = $request->validate([
-            'name' => 'required|max:255',
-            'project_url' => 'required|string|max:255',
-            'image' => 'required|image|mimes:jpeg,png,jpg,gif,icon,svg|max:2048',
-            'skill_id' => 'required|exists:skills,id',
-        ]);
-        // validate image
+        $validated = $request->validated();
+        
+        // Store image if provided
         if($request->hasFile('image')) {
-            $project['image'] = $request->file('image')->store('projects', 'public');
+            $validated['image'] = $request->file('image')->store('projects', 'public');
         }
+        
+        // Assign current user to project
+        $validated['user_id'] = auth()->id;
 
-        //create new project
-        $creatProject = Project::create([
-            'name' => $project['name'],
-            'image' => $project['image'] ?? null,
-            'project_url' => $project['project_url'],
-            'skill_id' => $project['skill_id'],
-        ]);
-        redirect()->route('project.index')->with('success-s', 'Project created successfully');
-
+        // Create new project
+        Project::create($validated);
+        
+        return redirect()->route('project.index')->with('success-s', 'Project created successfully');
     }
 
     /**
@@ -76,37 +72,28 @@ class ProjectsController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Project $project)
+    public function update(UpdateProjectRequest $request, Project $project)
     {
-        // validate inp
-        $validated  = $request->validate([
-            'name' => ['required','max:255'],
-            'image' => ['nullable','image','max:2048'],
-            'project_url' => ['required','max:255'],
-            'skill_id' => 'required|exists:skills,id',
-        ]) ;
-        // get image from db
+        // Authorize user
+        $this->authorize('update', $project);
+        
+        $validated = $request->validated();
+        
+        // Handle image upload
         $imagepath = $project->image;
-        // if hasfile
         if ($request->hasFile('image')) {
-        // if image match with the image in db go check if it exist in storagr folder
             if ($imagepath && Storage::exists($imagepath)) {
-            // delete old image
                 Storage::delete($imagepath);
-                //  store new image
-                $imagepath = $request->file('image')->store('projects', 'public');
             }
+            $imagepath = $request->file('image')->store('projects', 'public');
         }
+        
+        $validated['image'] = $imagepath;
 
-        // made update after we validate inputs and updated new images
-        $project->update([
-            'name' => $validated['name'],
-            'image' => $imagepath,
-            'project_url' => $validated['project_url'],
-            'skill_id' => $validated['skill_id'],
-        ]);
+        // Update project
+        $project->update($validated);
 
-        // redirect to route > index
+        // Redirect to route > index
         return redirect()->route('project.index')->with('success-u', 'Project updated successfully!');
 
     }
@@ -116,8 +103,16 @@ class ProjectsController extends Controller
      */
     public function destroy(Project $project)
     {
-        // Optional: delete related image, logs, etc.
+        // Authorize user
+        $this->authorize('delete', $project);
+        
+        // Delete image if it exists
+        if ($project->image && Storage::exists($project->image)) {
+            Storage::delete($project->image);
+        }
+        
+        // Delete project
         $project->delete();
-        return redirect()->route('project.index')->with('danger-d', 'project deleted successfully!');
+        return redirect()->route('project.index')->with('danger-d', 'Project deleted successfully!');
     }
 }

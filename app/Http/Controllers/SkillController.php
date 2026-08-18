@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Skill;
+use App\Http\Requests\StoreSkillRequest;
+use App\Http\Requests\UpdateSkillRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class SkillController extends Controller
 {
+    use AuthorizesRequests;
     /**
      * Display a listing of the resource.
      */
@@ -28,25 +32,22 @@ class SkillController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreSkillRequest $request)
     {
-        //validate inputs
-        $skillValidate = $request->validate([
-            'name'=> 'required|string|max:255',
-            'image' => 'required|image',
-        ]);
-        // if image exist
-         if ($request->hasFile('image')){
-             $skillValidate['image'] =$request->file('image')->store('skills', 'public');
-         }
+        $validated = $request->validated();
+        
+        // Store image if provided
+        if ($request->hasFile('image')) {
+            $validated['image'] = $request->file('image')->store('skills', 'public');
+        }
+        
+        // Assign current user to skill
+        $validated['user_id'] = auth()->id;
 
-        //store image and name with keys after validation
-        $skill = Skill::create([
-            'name' => $skillValidate['name'],
-            'image' => $skillValidate['image'] ?? null,
-        ]);
+        // Create skill
+        Skill::create($validated);
 
-        redirect()->route('skills.index')->with('success', 'Skill created successfully');
+        return redirect()->route('skills.index')->with('success', 'Skill created successfully');
     }
 
     /**
@@ -69,32 +70,25 @@ class SkillController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Skill $skill)
+    public function update(UpdateSkillRequest $request, Skill $skill)
     {
-        //validation
-        $validated = $request->validate([
-            'name' => ['required', 'min:3'],
-            'image' => ['required', 'image'],
-        ]);
-
+        // Authorize user
+        $this->authorize('update', $skill);
+        
+        $validated = $request->validated();
 
         // Delete old image if new one is uploaded
         $image = $skill->image;
-        // if image is exist
         if ($request->hasFile('image')) {
-            // if image in model and exist in storage
             if ($skill->image && Storage::exists($skill->image)) {
-            // delete old image
                 Storage::delete($skill->image);
-                //
-                $image = $request->file('image')->store('skills', 'public');
             }
+            $image = $request->file('image')->store('skills', 'public');
         }
 
-        $skill->update([
-            'name' => $validated['name'],
-            'image' => $image,
-        ]);
+        $validated['image'] = $image;
+        $skill->update($validated);
+        
         return redirect()->route('skills.index')->with('success', 'Skill updated successfully!');
     }
 
@@ -103,7 +97,15 @@ class SkillController extends Controller
      */
     public function destroy(Skill $skill)
     {
-        // Optional: delete related image, logs, etc.
+        // Authorize user
+        $this->authorize('delete', $skill);
+        
+        // Delete image if it exists
+        if ($skill->image && Storage::exists($skill->image)) {
+            Storage::delete($skill->image);
+        }
+        
+        // Delete skill
         $skill->delete();
         return redirect()->route('skills.index')->with('success', 'Skill deleted successfully!');
     }
